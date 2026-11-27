@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Turkey Run — a 2D canvas escape game: a turkey outruns the farmer through the farmyard, the kitchen and the forest. A make.fun bounty entry.">
+<title>Turkey Run — escape Thanksgiving dinner</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: #2b2118; }
+  body {
+    font-family: "Trebuchet MS", Verdana, sans-serif;
+    display: flex; align-items: center; justify-content: center;
+    min-height: 100vh;
+  }
+  #wrap {
+    position: relative;
+    width: 1280px; max-width: 100vw;
+    aspect-ratio: 16 / 9;
+    background: #7ec8ee;
+    box-shadow: 0 0 60px rgba(0, 0, 0, 0.6);
+  }
+  canvas { display: block; width: 100%; height: 100%; }
+
+  /* --- HUD ---------------------------------------------------------- */
+  #hud {
+    position: absolute; top: 0; left: 0; right: 0;
+    display: flex; gap: 18px; align-items: center;
+    padding: 12px 18px;
+    color: #fff;
+    text-shadow: 0 2px 4px rgba(0, 0, 0, 0.55);
+    font-weight: bold; font-size: 20px;
+    pointer-events: none;
+  }
+  #hud .spacer { flex: 1; }
+  #lives { color: #ff5b5b; letter-spacing: 2px; }
+  #progress {
+    position: absolute; left: 18px; right: 18px; top: 52px;
+    height: 10px; border-radius: 5px;
+    background: rgba(0, 0, 0, 0.35);
+    overflow: hidden;
+  }
+  #progressFill {
+    height: 100%; width: 0%;
+    background: linear-gradient(90deg, #ffd94a, #7ec850);
+    border-radius: 5px;
+    transition: width 0.2s linear;
+  }
+  #progressLabel {
+    position: absolute; right: 18px; top: 66px;
+    color: #fff; font-size: 13px; font-weight: bold;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+  }
+  #alert {
+    position: absolute; top: 110px; left: 50%;
+    transform: translateX(-50%);
+    padding: 10px 26px; border-radius: 10px;
+    font-size: 26px; font-weight: bold; color: #fff;
+    background: rgba(0, 0, 0, 0.55);
+    opacity: 0; transition: opacity 0.15s;
+    pointer-events: none; white-space: nowrap;
+  }
+  #alert.show { opacity: 1; }
+  #alert.warn { background: rgba(200, 40, 20, 0.85); }
+  #alert.good { background: rgba(30, 140, 60, 0.85); }
+  #alert.bad { background: rgba(120, 20, 20, 0.9); }
+
+  /* --- overlays ----------------------------------------------------- */
+  .overlay {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    background: rgba(20, 14, 8, 0.72);
+    color: #fff; text-align: center;
+    padding: 30px;
+  }
+  .overlay.hidden { display: none; }
+  .overlay h1 {
+    margin: 0 0 6px 0; font-size: 84px; letter-spacing: 4px;
+    color: #ffd94a;
+    text-shadow: 0 4px 0 #a35a00, 0 8px 18px rgba(0, 0, 0, 0.6);
+  }
+  .overlay h2 { margin: 0 0 10px 0; font-size: 30px; }
+  .overlay p { margin: 6px 0; font-size: 19px; max-width: 760px; line-height: 1.5; }
+  .overlay .keys { font-size: 17px; color: #ffe9b0; }
+  .overlay .keys b { color: #fff; background: rgba(255, 255, 255, 0.18);
+    border-radius: 5px; padding: 1px 8px; margin: 0 1px; }
+  .bigbtn {
+    margin-top: 22px; padding: 14px 46px;
+    font-size: 26px; font-weight: bold; font-family: inherit;
+    color: #4a2c00; background: linear-gradient(#ffd94a, #f0a500);
+    border: none; border-radius: 12px; cursor: pointer;
+    box-shadow: 0 5px 0 #a35a00, 0 8px 16px rgba(0, 0, 0, 0.4);
+  }
+  .bigbtn:hover { filter: brightness(1.08); }
+  .bigbtn:active { transform: translateY(3px); box-shadow: 0 2px 0 #a35a00; }
+  #endTitle.win { color: #7ee787; }
+  #endTitle.lose { color: #ff7b6b; }
+  #endTitle { font-size: 76px; }
+  #muteBtn {
+    position: absolute; right: 14px; bottom: 12px;
+    background: rgba(0, 0, 0, 0.45); color: #fff;
+    border: 1px solid rgba(255, 255, 255, 0.4); border-radius: 8px;
+    padding: 6px 12px; font-size: 14px; font-family: inherit; cursor: pointer;
+  }
+  #credit {
+    position: absolute; left: 14px; bottom: 12px;
+    color: rgba(255, 255, 255, 0.75); font-size: 13px;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+  }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="game" width="1280" height="720"></canvas>
+
+  <div id="hud">
+    <span id="score">SCORE 0</span>
+    <span id="distance">0 m / 1500 m</span>
+    <span id="lives">♥♥♥</span>
+    <span class="spacer"></span>
+    <span id="zone">Farmyard</span>
+  </div>
+  <div id="progress"><div id="progressFill"></div></div>
+  <div id="progressLabel">ESCAPE: FARMYARD → KITCHEN → FOREST</div>
+  <div id="alert"></div>
+
+  <div id="titleScreen" class="overlay">
+    <h1>TURKEY RUN</h1>
+    <h2>Thanksgiving is coming. Run, turkey, run!</h2>
+    <p>The farmer is after you. Sprint through the farmyard, dodge the kitchen
+    oven and the flying carving knife, grab corn and pumpkins, and hide in the
+    haystacks when he gets too close. Reach the forest, 1500&nbsp;m away, and
+    you are free.</p>
+    <p class="keys"><b>←</b><b>→</b> or <b>A</b><b>D</b> move &nbsp;·&nbsp;
+      <b>Space</b> / <b>W</b> / <b>↑</b> jump &nbsp;·&nbsp;
+      <b>↓</b> / <b>S</b> duck &amp; hide &nbsp;·&nbsp;
+      <b>P</b> pause &nbsp;·&nbsp; mouse works on the buttons</p>
+    <p class="keys">Jump the fences, bales and ovens. Duck under the knives.
+    Three lives — a hit costs one, the farmer catching you ends the run.</p>
+    <button id="playBtn" class="bigbtn">▶ PLAY</button>
+  </div>
+
+  <div id="endScreen" class="overlay hidden">
+    <h1 id="endTitle">ESCAPED!</h1>
+    <p id="endText"></p>
+    <p id="finalScore">Score: 0</p>
+    <p id="finalDistance">Distance: 0 m</p>
+    <button id="restartBtn" class="bigbtn">↻ RUN AGAIN</button>
+  </div>
+
+  <div id="pauseScreen" class="overlay hidden">
+    <h1>PAUSED</h1>
+    <p>Press <b>P</b> or click below to keep running.</p>
+    <button id="resumeBtn" class="bigbtn">▶ RESUME</button>
+  </div>
+
+  <div id="credit">Turkey Run · a make.fun bounty entry · 100% original art &amp; code</div>
+  <button id="muteBtn">🔊 Sound on</button>
+</div>
+
+<script src="src/audio.js"></script>
+<script src="src/controls.js"></script>
+<script src="src/turkey.js"></script>
+<script src="src/farmer.js"></script>
+<script src="src/obstacles.js"></script>
+<script src="src/farm.js"></script>
+<script src="src/hud.js"></script>
+<script src="src/game.js"></script>
+</body>
+</html>
